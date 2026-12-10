@@ -20,8 +20,8 @@ The model performs semantic judgement, evidence selection, attribution, routing,
 python -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
-python -m wuye intake --input examples/wuye-case.json --out draft.json
-uvicorn wuye.iface.web:app --reload
+python -m property_fee intake --input examples/property-fee-case.json --out draft.json
+uvicorn property_fee.iface.web:app --reload
 ```
 
 ## Author

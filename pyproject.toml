@@ -3,7 +3,7 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "wuye"
+name = "property_fee"
 version = "0.1.0"
 description = "物业测算：测算+解释，透明化"
 readme = "README.md"
@@ -26,10 +26,10 @@ dev = [
 ]
 
 [project.scripts]
-wuye = "wuye.iface.cli:app"
+property_fee = "property_fee.iface.cli:app"
 
 [tool.hatch.build.targets.wheel]
-packages = ["wuye"]
+packages = ["property_fee"]
 
 [tool.ruff]
 line-length = 100
@@ -39,4 +39,4 @@ target-version = "py310"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["wuye"]
+known-first-party = ["property_fee"]

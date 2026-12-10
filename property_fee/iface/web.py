@@ -1,4 +1,4 @@
-"""FastAPI entry point for wuye."""
+"""FastAPI entry point for property_fee."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -8,8 +8,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-from wuye import __version__
-from wuye.domain.engine import CaseValidationError, build_draft
+from property_fee import __version__
+from property_fee.domain.engine import CaseValidationError, build_draft
 
 app = FastAPI(title="物业测算", version=__version__)
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[1] / "templates"))

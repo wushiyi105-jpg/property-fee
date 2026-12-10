@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本仓属于 `next40-20261210`，任务 ID `next40-27-wuye-20261210`。
+本仓属于 `next40-20261210`，任务 ID `next40-27-property-fee-20261210`。
 
 ## 必读
 
@@ -10,8 +10,8 @@
 
 ## 工程入口
 
-- CLI：`python -m wuye intake --input examples/wuye-case.json`
-- Web：`uvicorn wuye.iface.web:app`
+- CLI：`python -m property_fee intake --input examples/property-fee-case.json`
+- Web：`uvicorn property_fee.iface.web:app`
 - 测试：`pytest -q`
 - 静态检查：`ruff check .`
 

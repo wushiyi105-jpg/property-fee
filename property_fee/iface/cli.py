@@ -1,4 +1,4 @@
-"""Typer command line for wuye."""
+"""Typer command line for property_fee."""
 from __future__ import annotations
 
 import json
@@ -8,8 +8,8 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
-from wuye import __version__
-from wuye.domain.engine import CaseValidationError, build_draft, load_case
+from property_fee import __version__
+from property_fee.domain.engine import CaseValidationError, build_draft, load_case
 
 app = typer.Typer(help="物业测算：测算+解释，透明化")
 console = Console()
@@ -36,8 +36,8 @@ def intake(
 @app.command()
 def doctor() -> None:
     """Report package and sample availability."""
-    sample = Path(__file__).resolve().parents[2] / "examples" / "wuye-case.json"
-    console.print(f"package=wuye version={__version__}")
+    sample = Path(__file__).resolve().parents[2] / "examples" / "property-fee-case.json"
+    console.print(f"package=property_fee version={__version__}")
     console.print(f"sample={'ok' if sample.exists() else 'missing'} path={sample}")
     if not sample.exists():
         raise typer.Exit(1)
