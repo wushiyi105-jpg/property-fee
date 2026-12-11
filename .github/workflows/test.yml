@@ -15,18 +15,146 @@ jobs:
       matrix:
         python-version: ["3.10", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+
       - name: Install
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+
       - name: Lint
         run: ruff check .
+
+      - name: Compile
+        run: python -m compileall -q property_fee tests scripts
+
       - name: Test
         run: pytest -q --junitxml=junit.xml
+
+      - name: Synthetic evidence
+        run: |
+          mkdir -p evidence
+          PROPERTY_FEE_SYNTHETIC_EVIDENCE=evidence/synthetic-http-evidence.json \
+            python scripts/synthetic_evidence.py
+
+      - name: Verify facts
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          from property_fee.domain.facts import build_facts
+
+          case = json.loads(Path("examples/property-fee-case.json").read_text(encoding="utf-8"))
+          facts = build_facts(case)
+          assert facts["counts"] == {
+              "lines": 4, "items": 6, "blocking": 5, "reminders": 1,
+              "area": 1, "price": 1, "term": 1, "dup": 2, "miss": 1,
+              "rules": 5, "parts": 5,
+          }, facts["counts"]
+          assert facts["level"] == "C"
+          assert facts["verdict"] == "要求重新出账"
+          assert facts["bill"]["bill_id"] == "WYF-202611"
+          assert facts["property"]["gross_area_sqm"] == 89.6
+          assert facts["totals"]["declared_total"] == 5269.98
+          assert facts["totals"]["expected_total"] == 2257.92
+          assert facts["totals"]["overpay"] == 3012.06
+          assert facts["totals"]["overpay_ratio"] == 57.2
+          assert facts["item_ids"] == ["AR-01", "PR-01", "TM-01", "DP-01", "DP-02", "MS-01"]
+          keys = [part["part_key"] for part in facts["composition"]]
+          assert keys == [
+              "BASE_FEE", "PRICE_AREA_UPCHARGE", "PREPAID_UPCHARGE",
+              "PACKAGE_DUPLICATE", "NO_BASIS",
+          ], keys
+          print("facts ok")
+          PY
+
+      - name: Verify determinism
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          from property_fee.domain.facts import build_facts
+
+          case = json.loads(Path("examples/property-fee-case.json").read_text(encoding="utf-8"))
+          first = json.dumps(build_facts(case), ensure_ascii=False, sort_keys=True)
+          second = json.dumps(build_facts(case), ensure_ascii=False, sort_keys=True)
+          assert first == second
+          print("deterministic ok")
+          PY
+
+      - name: Verify gates
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          from property_fee.domain import spec
+
+          assert len(spec.CHECK_IDS) == spec.GATE_CHECKS == 20
+          assert sorted(spec.CHECK_LABELS) == sorted(spec.CHECK_IDS)
+          evidence = json.loads(
+              Path("evidence/synthetic-http-evidence.json").read_text(encoding="utf-8")
+          )
+          assert evidence["synthetic"] is True
+          assert evidence["model_run_status"] == "model_validated"
+          assert evidence["http_requests"] == 1
+          assert evidence["gate_passed"] is True
+          assert evidence["gate_checks"] == 20
+          assert evidence["gate_failed"] == []
+          assert 150 <= evidence["summary_length"] <= 450
+          assert evidence["findings"] == 6
+          assert evidence["composition"] == 5
+          assert evidence["sheet_bytes"] > 3000
+          assert evidence["report_id"].startswith("PF-")
+          assert evidence["declared_total"] == 5269.98
+          assert evidence["overpay"] == 3012.06
+          print("gates ok", evidence["report_id"])
+          PY
+
+      - name: Verify sheet structure
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          from property_fee.domain.facts import build_facts
+          from property_fee.domain.gate import check_output
+          from property_fee.domain.render import render_markdown
+          from tests.fixture_model import valid_output
+
+          case = json.loads(Path("examples/property-fee-case.json").read_text(encoding="utf-8"))
+          facts = build_facts(case)
+          output = valid_output(facts)
+          gate = check_output(output, facts)
+          assert gate["passed"], gate["messages"]
+          meta = {
+              "report_id": "PF-SYNTHETIC000",
+              "case_id": case["case_id"],
+              "version": 1,
+              "gate_passed": gate["passed"],
+              "gate_checks": gate["checks_count"],
+              "gate_failed": gate["failed"],
+              "checks": gate["checks"],
+              "input_sha256": "0" * 64,
+              "model_requests": 1,
+              "sources": case["sources"],
+          }
+          markdown = render_markdown(facts, output, meta)
+          for index in range(1, 9):
+              assert f"## {index}." in markdown, index
+          assert "物业费构成" in markdown
+          assert len(markdown.encode("utf-8")) > 3000
+          print("sheet ok", len(markdown.encode("utf-8")))
+          PY
+
       - name: Upload JUnit
         if: always()
         uses: actions/upload-artifact@v4
@@ -34,3 +162,24 @@ jobs:
           name: junit-${{ matrix.python-version }}
           path: junit.xml
           if-no-files-found: warn
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-evidence-${{ matrix.python-version }}
+          path: evidence/synthetic-http-evidence.json
+          if-no-files-found: warn
+
+      - name: Write summary
+        if: always()
+        run: |
+          {
+            echo "### property-fee ${{ matrix.python-version }}"
+            echo ""
+            python -c 'import json;d=json.load(open("evidence/synthetic-http-evidence.json"));print("report_id=%s gate=%s/%s items=%s level=%s sheet=%sB" % (d["report_id"], d["gate_passed"], d["gate_checks"], d["findings"], d["level"], d["sheet_bytes"]))' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Show evidence
+        if: always()
+        run: cat evidence/synthetic-http-evidence.json || true

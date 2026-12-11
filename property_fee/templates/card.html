@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ row['report_id'] }} · 物业费构成与疑点说明</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+           background: #f5f7fb; color: #172033; }
+    main { max-width: 1080px; margin: 0 auto; padding: 36px 20px 64px; }
+    .card { background: #fff; border: 1px solid #dbe2ef; border-radius: 18px;
+            padding: 24px; box-shadow: 0 12px 32px rgba(24, 39, 75, .06); margin-bottom: 20px; }
+    h1 { margin: 0 0 6px; font-size: 26px; }
+    h2 { margin: 0 0 12px; font-size: 18px; }
+    p { line-height: 1.7; color: #46536a; }
+    code { background: #f2f4f8; padding: 2px 6px; border-radius: 6px; }
+    .meta { font-size: 13px; color: #6b7891; }
+    .kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+           gap: 10px; margin: 16px 0 4px; }
+    .kpi div { background: #f8faff; border: 1px solid #e3eaf7; border-radius: 12px; padding: 12px; }
+    .kpi strong { display: block; font-size: 20px; margin-top: 4px; }
+    .kpi span { font-size: 12px; color: #6b7891; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eef2f9;
+             vertical-align: top; }
+    th { color: #6b7891; font-weight: 600; }
+    .ok { color: #1c7c4a; }
+    .bad { color: #b42318; }
+    .pill { display: inline-block; border-radius: 999px; padding: 2px 8px; font-size: 12px;
+            background: #eef4ff; color: #2456b6; }
+    .block { background: #fdecec; color: #b42318; }
+  </style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <h1>物业费构成与疑点说明 · {{ row['facts']['bill']['bill_id'] }}</h1>
+    <p class="meta">报告 <code>{{ row['report_id'] }}</code>　版本 v{{ row['version'] }}　
+      状态 {{ row['status'] }}　案例 {{ row['case_id'] }}</p>
+    <div class="kpi">
+      <div><span>疑点</span><strong>{{ row['facts']['counts']['items'] }}</strong></div>
+      <div><span>阻断</span><strong>{{ row['facts']['counts']['blocking'] }}</strong></div>
+      <div><span>门禁</span><strong>{{ row['marks']['checks_count'] }}</strong></div>
+      <div><span>超付</span><strong>{{ row['facts']['totals']['overpay_text'] }}</strong></div>
+      <div><span>等级</span><strong>{{ row['facts']['level'] }}</strong></div>
+      <div><span>建筑面积</span><strong>{{ row['facts']['anchors']['gross_area_text'] }}</strong></div>
+    </div>
+    <p>{{ row['payload']['summary'] }}</p>
+  </section>
+
+  <section class="card">
+    <h2>物业费构成</h2>
+    <table>
+      <thead><tr><th>构成分项</th><th>算式</th><th>金额</th></tr></thead>
+      <tbody>
+        {% for part in row['facts']['composition'] %}
+        <tr>
+          <td>{{ part['label'] }}</td>
+          <td>{{ part['formula'] }}</td>
+          <td>{{ part['amount_text'] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="meta">申报 {{ row['facts']['totals']['declared_text'] }}　
+      应缴 {{ row['facts']['totals']['expected_text'] }}　
+      超付 {{ row['facts']['totals']['overpay_text'] }}（{{ row['facts']['totals']['ratio_text'] }}）</p>
+  </section>
+
+  <section class="card">
+    <h2>疑点条目</h2>
+    <table>
+      <thead><tr><th>条目</th><th>类型</th><th>规则</th><th>金额</th><th>严重度</th><th>依据</th></tr></thead>
+      <tbody>
+        {% for item in row['facts']['items'] %}
+        <tr>
+          <td>{{ item['item_id'] }}</td>
+          <td>{{ item['label'] }}</td>
+          <td>{{ item['rule_code'] }}</td>
+          <td>{{ item['amount_text'] }}</td>
+          <td>{% if item['blocking'] %}<span class="pill block">阻断</span>{% else %}<span class="pill">提醒</span>{% endif %}</td>
+          <td><code>{{ item['evidence'] }}</code></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>逐项说明与核对动作</h2>
+    <table>
+      <thead><tr><th>条目</th><th>口径说明</th><th>核对动作</th><th>边界说明</th></tr></thead>
+      <tbody>
+        {% for finding in row['payload']['findings'] %}
+        <tr>
+          <td>{{ finding['item_id'] }}<br><span class="meta">{{ finding['amount_text'] }}</span></td>
+          <td>{{ finding['attribution'] }}</td>
+          <td>{{ finding['action'] }}</td>
+          <td>{{ finding['note'] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>门禁与风险</h2>
+    <table>
+      <thead><tr><th>门禁</th><th>结果</th><th>检查内容</th></tr></thead>
+      <tbody>
+        {% for check in row['marks']['checks'] %}
+        <tr>
+          <td>{{ check['id'] }}</td>
+          <td>{% if check['ok'] %}<span class="ok">通过</span>{% else %}<span class="bad">未通过</span>{% endif %}</td>
+          <td>{{ check['message'] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="meta">摘要 <code>{{ row['proof'] }}</code>　输入 <code>{{ row['input_sha256'] }}</code></p>
+  </section>
+</main>
+</body>
+</html>

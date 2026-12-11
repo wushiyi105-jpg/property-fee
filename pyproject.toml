@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "property_fee"
-version = "0.1.0"
+version = "0.2.0"
 description = "物业测算：测算+解释，透明化"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "Xiaomi" }]
+authors = [{ name = "小米 · 17612850106" }]
 dependencies = [
   "fastapi>=0.115,<1",
   "uvicorn>=0.30,<1",
@@ -38,5 +38,11 @@ target-version = "py310"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
+[tool.ruff.lint.per-file-ignores]
+"property_fee/iface/cli.py" = ["B008"]
+
 [tool.ruff.lint.isort]
-known-first-party = ["property_fee"]
+known-first-party = ["property_fee", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,31 +1,91 @@
 {
   "case_id": "property-fee-synthetic-001",
-  "title": "物业测算",
-  "context": "合成输入，仅用于建仓与契约测试；正式任务须替换为真实授权数据并标注来源版本。",
+  "title": "物业费构成与疑点说明",
+  "context": "合成输入：一套 89.60 平方米住宅的 18 个月物业费账单与包干制服务合同，仅用于自检与合成 HTTP 冒烟，不代表真实小区。",
   "facts": {
     "synthetic": true,
-    "scenario": "合成样例：物业测算；仅用于建仓与契约测试，不代表真实业务记录",
+    "as_of": "2026-12-11",
     "property": {
-      "id": "SYN-PROP-001",
-      "area_sqm": 89
+      "property_id": "SYN-PF-001",
+      "name": "成都某小区 3 栋 2 单元 1802（合成）",
+      "district": "武侯区",
+      "gross_area_sqm": 89.6,
+      "shared_area_sqm": 18.2,
+      "service_grade": "B"
     },
-    "quote_lines": [
-      {
-        "item": "合成报价项",
-        "amount": 12000,
-        "currency": "CNY"
-      }
-    ],
-    "commute": {
-      "destination": "合成目的地",
-      "minutes": 42
+    "contract": {
+      "contract_id": "WY-2026-0417",
+      "unit_price_per_sqm_month": 2.1,
+      "prepaid_cap_months": 12,
+      "package_items": [
+        "公共区域保洁",
+        "绿化养护",
+        "秩序维护",
+        "公共设施日常维护",
+        "公共照明"
+      ],
+      "package_coverage": {
+        "公摊水电费": "公共照明",
+        "电梯运行费": "公共设施日常维护"
+      },
+      "clauses": [
+        {
+          "clause_id": "TC-04",
+          "text": "物业服务费按建筑面积每月每平方米 2.10 元计收，包干使用。"
+        },
+        {
+          "clause_id": "TC-07",
+          "text": "公共区域照明、电梯日常运行与公共设施维护费用已包含在包干费用内，不再另行收取。"
+        },
+        {
+          "clause_id": "TC-11",
+          "text": "物业服务费预收期限不得超过 12 个月。"
+        },
+        {
+          "clause_id": "TC-15",
+          "text": "新增收费项目须经业主书面同意并在合同中列明后方可计收。"
+        }
+      ]
     },
-    "district_note": "合成划片信息，正式使用须核实时点与官方来源"
+    "bill": {
+      "bill_id": "WYF-202611",
+      "period_months": 18,
+      "billed_area_sqm": 107.8,
+      "billed_unit_price": 2.45,
+      "base_line_id": "B01",
+      "lines": [
+        {
+          "line_id": "B01",
+          "label": "物业服务费",
+          "amount": 4753.98
+        },
+        {
+          "line_id": "B02",
+          "label": "公摊水电费",
+          "amount": 240.0
+        },
+        {
+          "line_id": "B03",
+          "label": "电梯运行费",
+          "amount": 180.0
+        },
+        {
+          "line_id": "B04",
+          "label": "装修垃圾清运费",
+          "amount": 96.0
+        }
+      ]
+    }
   },
   "sources": [
     {
-      "name": "物业测算合成样例",
-      "version": "2026-12-10",
+      "name": "物业服务合同（合成）",
+      "version": "WY-2026-0417",
+      "note": "synthetic fixture"
+    },
+    {
+      "name": "物业费账单（合成）",
+      "version": "WYF-202611",
       "note": "synthetic fixture"
     }
   ],

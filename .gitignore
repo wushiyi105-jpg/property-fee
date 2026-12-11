@@ -3,5 +3,8 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+build/
+evidence/
+*.sqlite3
 data/*.db
 draft.json

@@ -3,34 +3,179 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Annotated
 
 import typer
 from rich.console import Console
 
 from property_fee import __version__
-from property_fee.domain.engine import CaseValidationError, build_draft, load_case
+from property_fee.domain import engine
+from property_fee.domain.engine import (
+    CaseValidationError,
+    ConfirmedVersionError,
+    EditsRejected,
+    FactsError,
+    GateFailure,
+    ReportNotFound,
+    TamperError,
+)
+from property_fee.domain.model import (
+    ModelConfigError,
+    ModelHTTPError,
+    ModelOutputError,
+    ModelTimeout,
+)
+from property_fee.domain.store import SheetStore
 
 app = typer.Typer(help="物业测算：测算+解释，透明化")
 console = Console()
 
+INPUT_HELP = "案例 JSON 路径"
+DB_HELP = "SQLite 路径，默认 build/property-fee.sqlite3"
+REPORT_HELP = "报告编号，例如 PF-XXXX"
+
 
 @app.command()
 def intake(
-    input_path: Annotated[Path, typer.Option("--input", "-i", exists=True, dir_okay=False)],
-    out: Annotated[Path, typer.Option("--out", "-o", dir_okay=False)],
+    input_path: Path = typer.Option(
+        ..., "--input", "-i", help=INPUT_HELP, exists=True, dir_okay=False
+    ),
+    out: Path = typer.Option(..., "--out", "-o", help="草稿输出路径", dir_okay=False),
 ) -> None:
     """Validate a case and write a model-pending draft."""
     try:
-        case = load_case(input_path)
-        draft = build_draft(case)
+        case = engine.load_case(input_path)
+        draft = engine.build_draft(case)
     except (CaseValidationError, json.JSONDecodeError, OSError) as exc:
         console.print(f"[red]输入无效：{exc}[/red]")
         raise typer.Exit(2) from exc
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(draft, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     console.print(f"[green]已写出草稿：{out}[/green]")
-    console.print("状态：model_pending（阶段 A，尚未调用模型）")
+    console.print("状态：model_pending（只有输入校验，尚未调用模型）")
+
+
+@app.command()
+def run(
+    input_path: Path = typer.Option(
+        ..., "--input", "-i", help=INPUT_HELP, exists=True, dir_okay=False
+    ),
+    db: Path = typer.Option(None, "--db", help=DB_HELP, dir_okay=False),
+) -> None:
+    """Compute the fee facts, call the runtime model and enforce 20 gates."""
+    try:
+        case = engine.load_case(input_path)
+        record, gate = engine.run_report(case, store=SheetStore(db))
+    except (CaseValidationError, FactsError, json.JSONDecodeError, OSError) as exc:
+        console.print(f"[red]输入无效：{exc}[/red]")
+        raise typer.Exit(2) from exc
+    except ModelConfigError as exc:
+        console.print(f"[red]模型未配置：{exc}[/red]")
+        raise typer.Exit(3) from exc
+    except GateFailure as exc:
+        console.print(f"[red]门禁未通过：{exc.gate['failed']}[/red]")
+        console.print(f"已保留失败版本：{exc.record['report_id']}")
+        raise typer.Exit(4) from exc
+    except (ModelTimeout, ModelHTTPError, ModelOutputError) as exc:
+        console.print(f"[red]模型调用失败：{exc}[/red]")
+        raise typer.Exit(5) from exc
+    totals = record["facts"]["totals"]
+    console.print(f"[green]门禁 {gate['checks_count']} 项全部通过[/green]")
+    console.print(f"复核完成：{record['report_id']}（v{record['version']}）")
+    console.print(
+        f"申报 {totals['declared_text']}，应缴 {totals['expected_text']}，"
+        f"超付 {totals['overpay_text']}（{totals['ratio_text']}），"
+        f"疑点 {record['item_count']} 条，等级 {record['facts']['level']}"
+    )
+
+
+@app.command()
+def show(
+    report_id: str = typer.Option(..., "--report-id", "-r", help=REPORT_HELP),
+    db: Path = typer.Option(None, "--db", help=DB_HELP, dir_okay=False),
+) -> None:
+    """Print the rendered markdown of one report."""
+    row = SheetStore(db).get(report_id)
+    if row is None:
+        console.print(f"[red]未知报告：{report_id}[/red]")
+        raise typer.Exit(2)
+    console.print(row["markdown"], markup=False)
+
+
+@app.command()
+def export(
+    report_id: str = typer.Option(..., "--report-id", "-r", help=REPORT_HELP),
+    out: Path = typer.Option(..., "--out", "-o", help="导出路径", dir_okay=False),
+    db: Path = typer.Option(None, "--db", help=DB_HELP, dir_okay=False),
+) -> None:
+    """Write the rendered markdown to a file."""
+    row = SheetStore(db).get(report_id)
+    if row is None:
+        console.print(f"[red]未知报告：{report_id}[/red]")
+        raise typer.Exit(2)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(row["markdown"], encoding="utf-8")
+    size = len(row["markdown"].encode("utf-8"))
+    console.print(f"[green]已导出：{out}（{size} 字节）[/green]")
+
+
+@app.command()
+def revise(
+    report_id: str = typer.Option(..., "--report-id", "-r", help=REPORT_HELP),
+    patch: str = typer.Option(..., "--patch", help="JSON 补丁，只允许 output 五个键"),
+    db: Path = typer.Option(None, "--db", help=DB_HELP, dir_okay=False),
+) -> None:
+    """Apply a text patch, re-run the gates and bump the version."""
+    try:
+        payload = json.loads(patch)
+    except json.JSONDecodeError as exc:
+        console.print(f"[red]补丁不是合法 JSON：{exc}[/red]")
+        raise typer.Exit(2) from exc
+    try:
+        record = engine.apply_edits(report_id, payload, store=SheetStore(db))
+    except ReportNotFound:
+        console.print(f"[red]未知报告：{report_id}[/red]")
+        raise typer.Exit(2) from None
+    except ConfirmedVersionError as exc:
+        console.print(f"[red]已确认版本不可修改：{exc}[/red]")
+        raise typer.Exit(4) from exc
+    except EditsRejected as exc:
+        console.print(f"[red]补丁未通过门禁：{exc}[/red]")
+        raise typer.Exit(4) from exc
+    console.print(f"[green]已升版：{record['report_id']}（v{record['version']}）[/green]")
+
+
+@app.command()
+def confirm(
+    report_id: str = typer.Option(..., "--report-id", "-r", help=REPORT_HELP),
+    db: Path = typer.Option(None, "--db", help=DB_HELP, dir_okay=False),
+) -> None:
+    """Verify the proof digest and confirm the sheet."""
+    try:
+        record = engine.confirm_report(report_id, store=SheetStore(db))
+    except ReportNotFound:
+        console.print(f"[red]未知报告：{report_id}[/red]")
+        raise typer.Exit(2) from None
+    except TamperError as exc:
+        console.print(f"[red]摘要校验失败：{exc}[/red]")
+        raise typer.Exit(4) from exc
+    console.print(f"[green]已确认：{record['report_id']}（v{record['version']}）[/green]")
+
+
+@app.command()
+def history(
+    limit: int = typer.Option(10, "--limit", "-n", min=1, max=50, help="返回条数"),
+    db: Path = typer.Option(None, "--db", help=DB_HELP, dir_okay=False),
+) -> None:
+    """List recent sheets."""
+    rows = SheetStore(db).list()[:limit]
+    if not rows:
+        console.print("暂无记录")
+        return
+    for row in rows:
+        console.print(
+            f"{row['report_id']} v{row['version']} {row['status']} "
+            f"疑点 {row['item_count']} 阻断 {row['blocking']} {row['updated_at']}"
+        )
 
 
 @app.command()
@@ -39,6 +184,7 @@ def doctor() -> None:
     sample = Path(__file__).resolve().parents[2] / "examples" / "property-fee-case.json"
     console.print(f"package=property_fee version={__version__}")
     console.print(f"sample={'ok' if sample.exists() else 'missing'} path={sample}")
+    console.print("model env: PROPERTY_FEE_MODEL_BASE_URL / _API_KEY / _NAME / _TIMEOUT")
     if not sample.exists():
         raise typer.Exit(1)
 
