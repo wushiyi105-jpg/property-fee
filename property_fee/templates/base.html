@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="mark">PF</span> 物业测算 · 物业费复核</a>
+    <nav>
+      <a href="/">总览</a>
+      <a href="/intake">录入</a>
+      <a href="/reports-page">报告</a>
+      <a href="/agent">模型助手</a>
+      <a href="/settings">设置</a>
+      <a href="/about">可靠性</a>
+    </nav>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <footer><span>账单事实与合同口径驱动的物业费构成与逐项说明</span><span>v{{ version }}</span></footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
+

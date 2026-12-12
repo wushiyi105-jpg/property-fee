@@ -34,11 +34,14 @@ def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def db_path() -> Path:
+    """Resolve the active SQLite path from env or the default build location."""
+    return Path(os.environ.get("PROPERTY_FEE_DB") or "build/property-fee.sqlite3")
+
+
 class SheetStore:
-    def __init__(self, db_path: Path | str | None = None) -> None:
-        if db_path is None:
-            db_path = os.environ.get("PROPERTY_FEE_DB") or "build/property-fee.sqlite3"
-        self.path = Path(db_path)
+    def __init__(self, path: Path | str | None = None) -> None:
+        self.path = Path(path) if path is not None else db_path()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(self.path)
         self._conn.row_factory = sqlite3.Row

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero"><p class="kicker">可靠性</p><h1>可复现、可核实、不越界</h1>
+<p>{{ model_task }}</p></section>
+<section class="stats">
+{% for item in checks %}<div class="card"><strong>{{ item.name }}</strong><span>{{ item.desc }}</span></div>{% endfor %}
+</section>
+<section class="card"><h2>边界</h2><p>只说明收费口径并逐项核对账单事实，不改面积、单价、月数与金额，不替业主决定拒付或诉讼；阻断项未解释清楚前不确认账单。</p></section>
+{% endblock %}

@@ -7,6 +7,18 @@
 
 ## 这一版做了什么
 
+阶段 C 已完成：在阶段 B 之上补齐运行时模型独立取证与执行、多页 UI、BYOK 与可靠性设计。
+
+1. **7 个只读工具**：`fee_overview`、`bill_detail`、`property_detail`、`contract_detail`、
+   `item_detail`、`part_detail`、`source_lookup`，只读程序事实，不改面积、单价与金额。
+2. **tool-or-final 协议**：模型最多 5 步，先调用至少两个不同工具，再交终稿；
+   确认时逐工具重放观察摘要与摘要值，并重跑 20 项门禁。
+3. **七页 UI**：总览、录入、报告、模型助手、设置、可靠性；桌面与 390 宽移动端同源。
+4. **BYOK**：模型地址、模型名与 Key 存在本机 SQLite，Key 加密封存，接口只回末四位；
+   探活只发一次最小请求。
+5. **可靠性**：无配置、超时、非 2xx、非法 JSON、未知工具、参数错误、final 早于首个成功工具
+   或少于两个工具均显式失败并保留轨迹。
+
 阶段 B 已完成：运行时模型真实参与核心任务，程序掌握全部面积、单价、月数、金额与等级。
 
 1. **程序测算**：`应缴 = 建筑面积 × 合同单价 × min(计费月数, 预收上限)`；
@@ -50,10 +62,15 @@ export PROPERTY_FEE_MODEL_API_KEY=synthetic
 export PROPERTY_FEE_MODEL_NAME=synthetic-model
 
 python -m property_fee run --input examples/property-fee-case.json
+python -m property_fee agent --input examples/property-fee-case.json
+python -m property_fee settings show
+python -m property_fee settings set --base-url https://api.example.com/v1 --model model-name --api-key sk-...
+python -m property_fee settings probe
 python -m property_fee history
 python -m property_fee show --report-id PF-XXXXXXXXXXXX
 python -m property_fee export --report-id PF-XXXXXXXXXXXX --out sheet.md
 python -m property_fee revise --report-id PF-XXXXXXXXXXXX --patch '{"summary":"..."}'
+python -m property_fee confirm-agent-plan --report-id PF-XXXXXXXXXXXX
 python -m property_fee confirm --report-id PF-XXXXXXXXXXXX
 python -m property_fee doctor
 ```
@@ -65,8 +82,15 @@ Web（`uvicorn property_fee.iface.web:app --reload`）：
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
 | GET | `/` | 首页：KPI、最近核对单、处理流程 |
+| GET | `/workbench` | 工作台总览 |
+| GET | `/intake` | 录入页 |
+| GET | `/reports-page` | 报告列表页 |
+| GET | `/agent` | 模型助手页 |
+| GET | `/settings` | BYOK 设置页 |
+| GET | `/about` | 可靠性页 |
 | POST | `/intake` | 输入校验，返回 model_pending 草稿 |
 | POST | `/reports` | 完整跑测算 → 模型 → 门禁 → 成稿 |
+| POST | `/agent/reports` | 模型按 tool-or-final 取证后出终稿 |
 | GET | `/reports` | 清单与汇总 |
 | GET | `/reports/{id}` | 报告 JSON（含 payload、marks、facts 摘要） |
 | GET | `/reports/{id}/page` | 核对单页面 |
@@ -92,15 +116,20 @@ property_fee/
   domain/
     spec.py      五类疑点、五个构成分项、等级、20 项门禁 id、限额与禁用话术
     facts.py     面积/单价/预收复算、五类疑点裁量、构成拆分、数字白名单
-    model.py     OpenAI 兼容单次 HTTP，四类显式异常
+    model.py     OpenAI 兼容单次 HTTP，四类显式异常与探活
     gate.py      七族 20 项门禁
     render.py    8 节 Markdown 成稿
     store.py     SQLite 多版本（payload/facts/marks/proof/edits）
     engine.py    编排、report_id、proof、改稿与确认
-  iface/         Typer CLI（8 命令）/ FastAPI（11 端点）
-  templates/     首页与核对单页
+    tools.py     7 个只读工具
+    plan.py      tool-or-final 计划、重放与摘要
+    agent.py     运行时工具循环、计划/成稿 SHA 与证据
+    ai_settings.py BYOK 单行设置，Key 加密封存
+  iface/         Typer CLI（10 命令 + settings 4 子命令）/ FastAPI（20 端点）
+  templates/     七页与详情页
+  static/        响应式样式与页面脚本
 examples/        合成账单与合同
-scripts/         合成 HTTP 证据脚本
+scripts/         合成 HTTP 与 agent 证据脚本
 tests/           契约、事实、模型、门禁、流程
 ```
 

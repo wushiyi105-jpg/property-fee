@@ -34,6 +34,7 @@ class ModelState:
         self.body = '{"choices": [{"message": {"content": "{}"}}]}'
         self.delay = 0.0
         self.requests: list[dict[str, Any]] = []
+        self.queue: list[str] = []
         self.base_url = ""
 
 
@@ -48,7 +49,13 @@ def model_state() -> Iterator[ModelState]:
             state.requests.append(json.loads(raw))
             if state.delay:
                 time.sleep(state.delay)
-            payload = state.body.encode("utf-8")
+            if state.queue:
+                content = state.queue.pop(0)
+                payload = json.dumps(
+                    {"choices": [{"message": {"content": content}}]}, ensure_ascii=False
+                ).encode("utf-8")
+            else:
+                payload = state.body.encode("utf-8")
             self.send_response(state.status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
@@ -70,9 +77,14 @@ def model_state() -> Iterator[ModelState]:
 
 
 @pytest.fixture()
-def model_env(monkeypatch: pytest.MonkeyPatch, model_state: ModelState) -> ModelState:
+def model_env(
+    monkeypatch: pytest.MonkeyPatch, model_state: ModelState, tmp_path: Path
+) -> ModelState:
     monkeypatch.setenv("PROPERTY_FEE_MODEL_BASE_URL", model_state.base_url)
     monkeypatch.setenv("PROPERTY_FEE_MODEL_API_KEY", "synthetic-key")
     monkeypatch.setenv("PROPERTY_FEE_MODEL_NAME", "synthetic-model")
     monkeypatch.setenv("PROPERTY_FEE_MODEL_TIMEOUT", "2")
+    monkeypatch.setenv("PROPERTY_FEE_DB", str(tmp_path / "sheets.sqlite3"))
+    monkeypatch.delenv("PROPERTY_FEE_SYNTHETIC_EVIDENCE", raising=False)
+    monkeypatch.delenv("PROPERTY_FEE_AGENT_EVIDENCE", raising=False)
     return model_state

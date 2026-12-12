@@ -7,10 +7,12 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from property_fee import __version__
-from property_fee.domain import engine, spec
+from property_fee.domain import ai_settings, spec
+from property_fee.domain.agent import confirm_agent, run_agent_report
 from property_fee.domain.engine import (
     CaseValidationError,
     ConfirmedVersionError,
@@ -19,6 +21,9 @@ from property_fee.domain.engine import (
     GateFailure,
     ReportNotFound,
     TamperError,
+    apply_edits,
+    build_draft,
+    run_report,
 )
 from property_fee.domain.model import (
     ModelConfigError,
@@ -26,9 +31,15 @@ from property_fee.domain.model import (
     ModelOutputError,
     ModelTimeout,
 )
+from property_fee.domain.plan import PlanError
 from property_fee.domain.store import SheetStore
 
 app = FastAPI(title="物业测算", version=__version__)
+app.mount(
+    "/static",
+    StaticFiles(directory=str(Path(__file__).resolve().parents[1] / "static")),
+    name="static",
+)
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[1] / "templates"))
 SAMPLE = Path(__file__).resolve().parents[2] / "examples" / "property-fee-case.json"
 
@@ -37,28 +48,23 @@ def _store() -> SheetStore:
     return SheetStore()
 
 
-def _row_or_404(report_id: str) -> dict[str, Any]:
+def _row(report_id: str) -> dict[str, Any]:
     row = _store().get(report_id)
     if row is None:
-        raise HTTPException(status_code=404, detail=f"unknown report: {report_id}")
+        raise HTTPException(status_code=404, detail=f"unknown report_id: {report_id}")
     return row
 
 
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request) -> HTMLResponse:
-    store = _store()
-    rows = store.list()[:8]
     return templates.TemplateResponse(
         request=request,
-        name="index.html",
+        name="workbench.html",
         context={
-            "title": "物业测算",
+            "title": "物业费复核 · 总览",
+            "version": __version__,
             "difference": spec.DIFFERENCE,
-            "model_task": spec.MODEL_TASK,
-            "artifact": spec.ARTIFACT_KIND,
-            "summary": store.summary(),
-            "rows": rows,
-            "gate_checks": spec.GATE_CHECKS,
+            "stats": _store().summary(),
         },
     )
 
@@ -66,7 +72,7 @@ def index(request: Request) -> HTMLResponse:
 @app.post("/intake")
 def intake(case: dict[str, Any]) -> dict[str, Any]:
     try:
-        return engine.build_draft(case)
+        return build_draft(case)
     except CaseValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -74,130 +80,219 @@ def intake(case: dict[str, Any]) -> dict[str, Any]:
 @app.post("/reports")
 def create_report(case: dict[str, Any]) -> dict[str, Any]:
     try:
-        record, gate = engine.run_report(case, store=_store())
+        record, gate = run_report(case)
     except (CaseValidationError, FactsError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ModelConfigError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (ModelTimeout, ModelHTTPError, ModelOutputError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     except GateFailure as exc:
         raise HTTPException(
-            status_code=409,
+            status_code=422,
             detail={"message": "gate failed", "failed": exc.gate["failed"],
                     "report_id": exc.record["report_id"]},
         ) from exc
-    except (ModelTimeout, ModelHTTPError, ModelOutputError) as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return {
-        "report_id": record["report_id"],
-        "version": record["version"],
-        "status": record["status"],
-        "item_count": record["item_count"],
-        "blocking": record["blocking"],
-        "gate": {"passed": gate["passed"], "checks": gate["checks_count"]},
-        "totals": record["facts"]["totals"],
-        "level": record["facts"]["level"],
-    }
+    return {"report_id": record["report_id"], "status": record["status"],
+            "gates": gate["checks_count"], "items": record["item_count"]}
 
 
 @app.get("/reports")
 def list_reports() -> dict[str, Any]:
-    store = _store()
-    return {
-        "summary": store.summary(),
-        "reports": [
-            {
-                "report_id": row["report_id"],
-                "case_id": row["case_id"],
-                "version": row["version"],
-                "status": row["status"],
-                "item_count": row["item_count"],
-                "blocking": row["blocking"],
-                "updated_at": row["updated_at"],
-            }
-            for row in store.list()
-        ],
-    }
+    return {"rows": _store().list(), "stats": _store().summary()}
 
 
 @app.get("/reports/{report_id}")
 def get_report(report_id: str) -> dict[str, Any]:
-    row = _row_or_404(report_id)
-    return {
-        "report_id": row["report_id"],
-        "case_id": row["case_id"],
-        "version": row["version"],
-        "status": row["status"],
-        "input_sha256": row["input_sha256"],
-        "proof": row["proof"],
-        "payload": row["payload"],
-        "marks": row["marks"],
-        "edits": row["edits"],
-        "facts": {
-            "totals": row["facts"]["totals"],
-            "counts": row["facts"]["counts"],
-            "level": row["facts"]["level"],
-            "verdict": row["facts"]["verdict"],
-        },
-    }
+    return _row(report_id)
 
 
 @app.get("/reports/{report_id}/page", response_class=HTMLResponse)
-def report_page(request: Request, report_id: str) -> HTMLResponse:
-    row = _row_or_404(report_id)
+def get_page(request: Request, report_id: str) -> HTMLResponse:
+    row = _row(report_id)
     return templates.TemplateResponse(
         request=request,
         name="card.html",
-        context={"row": row, "spec": spec},
+        context={"row": row, "gates": spec.GATE_CHECKS, "diff": spec.DIFFERENCE},
     )
 
 
 @app.get("/reports/{report_id}/sheet", response_class=PlainTextResponse)
-def report_sheet(report_id: str) -> PlainTextResponse:
-    row = _row_or_404(report_id)
-    return PlainTextResponse(row["markdown"], media_type="text/markdown; charset=utf-8")
+def get_sheet(report_id: str) -> PlainTextResponse:
+    return PlainTextResponse(_row(report_id)["markdown"], media_type="text/markdown; charset=utf-8")
 
 
 @app.post("/reports/{report_id}/edits")
 def edit_report(report_id: str, patch: dict[str, Any]) -> dict[str, Any]:
     try:
-        record = engine.apply_edits(report_id, patch, store=_store())
+        record = apply_edits(report_id, patch)
     except ReportNotFound as exc:
-        raise HTTPException(status_code=404, detail=f"unknown report: {report_id}") from exc
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ConfirmedVersionError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except EditsRejected as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {
-        "report_id": record["report_id"],
-        "version": record["version"],
-        "status": record["status"],
-        "gate": {"passed": record["marks"]["passed"], "checks": record["marks"]["checks_count"]},
-    }
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"report_id": record["report_id"], "version": record["version"],
+            "status": record["status"]}
 
 
 @app.post("/reports/{report_id}/confirm")
-def confirm_report(report_id: str) -> dict[str, Any]:
+def confirm_report_endpoint(report_id: str) -> dict[str, Any]:
     try:
-        record = engine.confirm_report(report_id, store=_store())
+        row = confirm_agent(report_id)
     except ReportNotFound as exc:
-        raise HTTPException(status_code=404, detail=f"unknown report: {report_id}") from exc
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except TamperError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"report_id": row["report_id"], "status": row["status"]}
+
+
+@app.post("/sample")
+def sample() -> dict[str, Any]:
+    case = json.loads(SAMPLE.read_text(encoding="utf-8"))
+    try:
+        record, gate = run_report(case)
+    except ModelConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (ModelTimeout, ModelHTTPError, ModelOutputError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except GateFailure as exc:
+        raise HTTPException(status_code=422, detail={"failed": exc.gate["failed"]}) from exc
+    return {"report_id": record["report_id"], "status": record["status"],
+            "gates": gate["checks_count"], "items": record["item_count"]}
+
+
+@app.get("/workbench", response_class=HTMLResponse)
+def workbench(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request=request,
+        name="workbench.html",
+        context={
+            "title": "物业费复核 · 总览",
+            "version": __version__,
+            "difference": spec.DIFFERENCE,
+            "stats": _store().summary(),
+        },
+    )
+
+
+@app.get("/intake", response_class=HTMLResponse)
+def intake_page(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request=request, name="intake.html", context={"title": "录入", "version": __version__}
+    )
+
+
+@app.get("/reports-page", response_class=HTMLResponse)
+def reports_page(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request=request,
+        name="reports.html",
+        context={"title": "报告", "version": __version__, "rows": _store().list()},
+    )
+
+
+@app.get("/agent", response_class=HTMLResponse)
+def agent_page(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request=request, name="agent.html", context={"title": "模型助手", "version": __version__}
+    )
+
+
+@app.get("/settings", response_class=HTMLResponse)
+def settings_page(request: Request) -> HTMLResponse:
+    view = ai_settings.settings_view()
+    return templates.TemplateResponse(
+        request=request,
+        name="settings.html",
+        context={
+            "title": "设置",
+            "version": __version__,
+            "view": json.dumps(view, ensure_ascii=False),
+        },
+    )
+
+
+@app.get("/about", response_class=HTMLResponse)
+def about_page(request: Request) -> HTMLResponse:
+    checks = [{"name": name, "desc": ""} for name in spec.CHECK_IDS]
+    return templates.TemplateResponse(
+        request=request,
+        name="about.html",
+        context={
+            "title": "可靠性",
+            "version": __version__,
+            "model_task": spec.MODEL_TASK,
+            "checks": checks,
+        },
+    )
+
+
+@app.get("/sample-case")
+def sample_case() -> dict[str, Any]:
+    return json.loads(SAMPLE.read_text(encoding="utf-8"))
+
+
+@app.get("/api/settings")
+def settings_view() -> dict[str, Any]:
+    return ai_settings.settings_view()
+
+
+@app.post("/api/settings")
+def save_settings(payload: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return ai_settings.save_settings(
+            str(payload.get("base_url", "")),
+            str(payload.get("model", "")),
+            payload.get("api_key") or None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/settings/clear")
+def clear_settings() -> dict[str, Any]:
+    return ai_settings.clear_key()
+
+
+@app.post("/api/settings/probe")
+def probe_settings() -> dict[str, Any]:
+    try:
+        return ai_settings.probe_saved()
+    except ModelConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (ModelTimeout, ModelHTTPError, ModelOutputError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/agent/reports")
+def agent_report(case: dict[str, Any]) -> dict[str, Any]:
+    try:
+        record = run_agent_report(case)
+    except (CaseValidationError, FactsError, PlanError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ModelConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (ModelTimeout, ModelHTTPError, ModelOutputError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except GateFailure as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"message": "gate failed", "failed": exc.gate["failed"],
+                    "report_id": exc.record["report_id"]},
+        ) from exc
+    plan = record.get("agent_plan") or {}
     return {
         "report_id": record["report_id"],
-        "version": record["version"],
         "status": record["status"],
-        "proof": record["proof"],
+        "steps": plan.get("summary", {}).get("step_count", 0),
+        "tools": plan.get("summary", {}).get("tools", []),
+        "plan_sha256": record.get("plan_sha256", ""),
+        "final_sha256": record.get("final_sha256", ""),
+        "page": f"/reports/{record['report_id']}/page",
     }
-
-
-@app.get("/sample")
-def sample() -> dict[str, Any]:
-    if not SAMPLE.exists():
-        raise HTTPException(status_code=404, detail="sample case missing")
-    return json.loads(SAMPLE.read_text(encoding="utf-8"))
 
 
 @app.get("/healthz")
 def healthz() -> dict[str, str]:
-    return {"status": "ok", "version": __version__}
+    return {"status": "ok", "version": __version__, "gates": str(spec.GATE_CHECKS)}

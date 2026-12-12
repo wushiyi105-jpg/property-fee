@@ -103,6 +103,28 @@
     </table>
   </section>
 
+  {% if row['marks'].get('agent_plan') %}
+  <section class="card">
+    <h2>工具取证</h2>
+    <table>
+      <thead><tr><th>步骤</th><th>工具</th><th>参数</th><th>观察摘要</th><th>理由</th></tr></thead>
+      <tbody>
+        {% for step in row['marks']['agent_plan']['trace'] if step.get('tool') %}
+        <tr>
+          <td>{{ step.get('step', loop.index) }}</td>
+          <td>{{ step.get('tool') }}</td>
+          <td><code>{{ step.get('args', {}) }}</code></td>
+          <td><code>{{ step.get('observation_sha256', '—')[:12] }}</code></td>
+          <td>{{ step.get('reason', '—') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="meta">计划 SHA：<code>{{ row['marks'].get('plan_sha256', '') }}</code>　
+      成稿 SHA：<code>{{ row['marks'].get('final_sha256', '') }}</code></p>
+  </section>
+  {% endif %}
+
   <section class="card">
     <h2>门禁与风险</h2>
     <table>

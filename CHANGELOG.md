@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 - 2026-12-13
+
+- 阶段 C：新增 7 个只读工具（`fee_overview`、`bill_detail`、`property_detail`、`contract_detail`、`item_detail`、`part_detail`、`source_lookup`）。
+- 模型按 tool-or-final 协议最多 5 步，final 前至少两个不同工具；确认时逐工具重放观察摘要并重跑 20 项门禁。
+- 新增七页 UI：总览、录入、报告、模型助手、设置、可靠性，移动端同源；新增 9 张截图。
+- 新增 BYOK 设置：本机 SQLite 加密存储，接口只回末四位，探活只发一次最小请求。
+- 新增 agent 测试与合成证据脚本；CI 增加 agent 证据与 `plan_sha256`/`final_sha256` 断言。
+- 版本升至 0.4.0。
+
 ## 0.2.0 - 2026-12-11
 
 - 阶段 B：程序按建筑面积、合同单价与预收上限测算应缴，裁出五类收费口径疑点。
