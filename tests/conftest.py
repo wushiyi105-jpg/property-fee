@@ -84,7 +84,6 @@ def model_env(
     monkeypatch.setenv("PROPERTY_FEE_MODEL_API_KEY", "synthetic-key")
     monkeypatch.setenv("PROPERTY_FEE_MODEL_NAME", "synthetic-model")
     monkeypatch.setenv("PROPERTY_FEE_MODEL_TIMEOUT", "2")
-    monkeypatch.setenv("PROPERTY_FEE_DB", str(tmp_path / "sheets.sqlite3"))
     monkeypatch.delenv("PROPERTY_FEE_SYNTHETIC_EVIDENCE", raising=False)
     monkeypatch.delenv("PROPERTY_FEE_AGENT_EVIDENCE", raising=False)
     return model_state

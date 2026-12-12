@@ -94,7 +94,8 @@ def create_report(case: dict[str, Any]) -> dict[str, Any]:
                     "report_id": exc.record["report_id"]},
         ) from exc
     return {"report_id": record["report_id"], "status": record["status"],
-            "gates": gate["checks_count"], "items": record["item_count"]}
+            "gates": gate["checks_count"], "items": record["item_count"],
+            "gate": gate}
 
 
 @app.get("/reports")
@@ -133,7 +134,7 @@ def edit_report(report_id: str, patch: dict[str, Any]) -> dict[str, Any]:
     except EditsRejected as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"report_id": record["report_id"], "version": record["version"],
-            "status": record["status"]}
+            "status": record["status"], "gate": record["marks"]}
 
 
 @app.post("/reports/{report_id}/confirm")
@@ -145,6 +146,11 @@ def confirm_report_endpoint(report_id: str) -> dict[str, Any]:
     except TamperError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"report_id": row["report_id"], "status": row["status"]}
+
+
+@app.get("/sample")
+def sample_get() -> dict[str, Any]:
+    return json.loads(SAMPLE.read_text(encoding="utf-8"))
 
 
 @app.post("/sample")
@@ -159,7 +165,8 @@ def sample() -> dict[str, Any]:
     except GateFailure as exc:
         raise HTTPException(status_code=422, detail={"failed": exc.gate["failed"]}) from exc
     return {"report_id": record["report_id"], "status": record["status"],
-            "gates": gate["checks_count"], "items": record["item_count"]}
+            "gates": gate["checks_count"], "items": record["item_count"],
+            "gate": gate}
 
 
 @app.get("/workbench", response_class=HTMLResponse)
