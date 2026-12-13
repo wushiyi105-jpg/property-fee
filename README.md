@@ -142,4 +142,4 @@ tests/           契约、事实、模型、门禁、流程
 
 ## 作者
 
-小米 · GitHub @wushiyi105-jpg · 17612850106
+Everett Lancaster · GitHub @wushiyi105-jpg · MarioBaber@outlook.com

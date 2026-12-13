@@ -9,7 +9,7 @@ description = "物业测算：测算+解释，透明化"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "小米 · 17612850106" }]
+authors = [{ name = "Everett Lancaster", email = "MarioBaber@outlook.com" }]
 dependencies = [
   "fastapi>=0.115,<1",
   "uvicorn>=0.30,<1",

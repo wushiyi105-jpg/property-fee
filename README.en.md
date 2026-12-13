@@ -53,4 +53,4 @@ synthetic; real use needs authorised data with region, effective date and source
 
 ## Author
 
-Xiaomi · GitHub @wushiyi105-jpg · 17612850106
+Everett Lancaster · GitHub @wushiyi105-jpg · MarioBaber@outlook.com
