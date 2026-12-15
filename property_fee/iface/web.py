@@ -131,6 +131,8 @@ def edit_report(report_id: str, patch: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ConfirmedVersionError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except TamperError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except EditsRejected as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"report_id": record["report_id"], "version": record["version"],

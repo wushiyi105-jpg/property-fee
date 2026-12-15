@@ -18,6 +18,14 @@
    探活只发一次最小请求。
 5. **可靠性**：无配置、超时、非 2xx、非法 JSON、未知工具、参数错误、final 早于首个成功工具
    或少于两个工具均显式失败并保留轨迹。
+6. **0.4.1 信任链**：报告保留原始 case、draft、facts、门禁、原稿、模型稿、计划、编辑日志
+   与模型元信息；确认时从 case 重建事实、门禁与 Markdown，复算报告编号和最终摘要后逐字节
+   比较。base/agent 阶段显式区分，Agent 计划唯一 final 绑定原稿，失败工具按同类错误重放；
+   合法编辑保留计划与原稿，并可从逐字段 before/after 重放终稿。确认后的版本不可再改。
+7. **0.4.1 配置**：base、Agent、Web、CLI 和探活共用逐次解析的 `effective_config`；
+   外部非空 `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` / `LLM_TIMEOUT_SECONDS` 按字段优先，
+   其次为 SQLite 保存值，旧 `PROPERTY_FEE_MODEL_*` 仍兼容。清除应用 Key 不会删除外部 Key，
+   空 Key 不发送 `Authorization`。
 
 阶段 B 已完成：运行时模型真实参与核心任务，程序掌握全部面积、单价、月数、金额与等级。
 
@@ -57,9 +65,10 @@ pip install -e ".[dev]"
 python -m property_fee intake --input examples/property-fee-case.json --out draft.json
 
 # 2. 需要模型环境变量（指向任意 OpenAI 兼容端点）
-export PROPERTY_FEE_MODEL_BASE_URL=http://127.0.0.1:8000/v1
-export PROPERTY_FEE_MODEL_API_KEY=synthetic
-export PROPERTY_FEE_MODEL_NAME=synthetic-model
+export LLM_BASE_URL=http://127.0.0.1:8000/v1
+export LLM_API_KEY=synthetic
+export LLM_MODEL=synthetic-model
+# 旧名仍兼容：PROPERTY_FEE_MODEL_BASE_URL / _API_KEY / _NAME / _TIMEOUT
 
 python -m property_fee run --input examples/property-fee-case.json
 python -m property_fee agent --input examples/property-fee-case.json
@@ -104,10 +113,17 @@ Web（`uvicorn property_fee.iface.web:app --reload`）：
 
 `.env.example` 只列变量名，不提交真实值：
 
-- `PROPERTY_FEE_MODEL_BASE_URL` / `PROPERTY_FEE_MODEL_API_KEY` / `PROPERTY_FEE_MODEL_NAME`
-- `PROPERTY_FEE_MODEL_TIMEOUT`（默认 60 秒）
+- `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` / `LLM_TIMEOUT_SECONDS`
+- 旧名兼容：`PROPERTY_FEE_MODEL_BASE_URL` / `PROPERTY_FEE_MODEL_API_KEY` /
+  `PROPERTY_FEE_MODEL_NAME` / `PROPERTY_FEE_MODEL_TIMEOUT`（默认 60 秒）
 - `PROPERTY_FEE_DB`（默认 `build/property-fee.sqlite3`）
 - `PROPERTY_FEE_SYNTHETIC_EVIDENCE`（合成证据落盘路径，仅 CI 与自检使用）
+- `PROPERTY_FEE_AGENT_EVIDENCE`（Agent 证据落盘路径，仅 CI 与自检使用）
+- `PROPERTY_FEE_TEST_EVIDENCE`（实际产物证据目录，CI 设置后生成 17 个核心文件）
+- `PROPERTY_FEE_SETTINGS_SECRET`（本机 Key 加密封装口令，不提交真实值）
+
+外部环境变量按字段优先，其次为 SQLite 保存值；每次业务调用重新解析，不把配置写回全局
+环境。清 Key 只清 SQLite，不删除外部 Key；空 Key 不发送 `Authorization`。
 
 ## 目录
 
@@ -118,8 +134,8 @@ property_fee/
     facts.py     面积/单价/预收复算、五类疑点裁量、构成拆分、数字白名单
     model.py     OpenAI 兼容单次 HTTP，四类显式异常与探活
     gate.py      七族 20 项门禁
-    render.py    8 节 Markdown 成稿
-    store.py     SQLite 多版本（payload/facts/marks/proof/edits）
+    render.py    9 节 Markdown 成稿（含版本与来源）
+    store.py     SQLite 多版本与完整 provenance（case/draft/原稿/模型稿/门禁/计划/编辑日志）
     engine.py    编排、report_id、proof、改稿与确认
     tools.py     7 个只读工具
     plan.py      tool-or-final 计划、重放与摘要

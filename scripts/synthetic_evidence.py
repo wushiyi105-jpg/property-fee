@@ -58,7 +58,10 @@ def main() -> int:
     try:
         with tempfile.TemporaryDirectory() as tmp:
             store = SheetStore(Path(tmp) / "evidence.sqlite3")
-            record, gate = run_report(case, config=config, store=store)
+            try:
+                record, gate = run_report(case, config=config, store=store)
+            finally:
+                store.close()
     finally:
         server.shutdown()
         server.server_close()

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.1 - 2026-12-15
+
+- 可信链路：SQLite 持久化原始 case、draft、facts、门禁、原稿、模型稿、计划、编辑日志、
+  阶段、人工编辑标记与模型元信息；确认时从原始 case 重建事实与门禁，复算报告编号、
+  最终摘要和 Markdown 后逐字节比较，Web/CLI 共用同一完整验真入口。
+- Agent 计划：最终步必须唯一且绑定原模型稿，成功工具观察逐字节重放，失败工具重放同类
+  错误，至少两个不同成功工具，计划摘要与轨迹一致；base/agent 阶段显式区分。
+- 人工编辑：只允许修改 `OUTPUT_KEYS`，保留计划、原稿和模型元信息，逐字段记录
+  before/after 与前后摘要；确认后的版本不可再改。
+- 配置：base/Agent/Web/CLI/探活共用逐次字段解析的 `effective_config`；外部非空环境变量
+  按字段优先，其次 SQLite，new `LLM_*` 优先于旧 `PROPERTY_FEE_MODEL_*`；清 Key 不删除
+  外部 Key，空 Key 不发送 Bearer。
+- 证据：新增实际 case、双合法模型稿、Agent HTTP/计划/失败恢复、编辑前后/日志/确认和
+  live BYOK 证据；manifest 按原始字节复算 SHA256 与长度，并保留单字节篡改负例。
+- 新增 12 个信任边界测试；CI 校验 17 个核心证据文件并上传 artifact。
+- 版本升至 0.4.1。
+
 ## 0.4.0 - 2026-12-13
 
 - 阶段 C：新增 7 个只读工具（`fee_overview`、`bill_detail`、`property_detail`、`contract_detail`、`item_detail`、`part_detail`、`source_lookup`）。

@@ -32,10 +32,20 @@ class ModelState:
     def __init__(self) -> None:
         self.status = 200
         self.body = '{"choices": [{"message": {"content": "{}"}}]}'
+        self.content: str | None = None
+        self.raw: str | None = None
         self.delay = 0.0
         self.requests: list[dict[str, Any]] = []
         self.queue: list[str] = []
         self.base_url = ""
+        self.last_headers: dict[str, str] = {}
+        self.exchanges: list[dict[str, Any]] = []
+
+    def enqueue(self, content: Any) -> None:
+        if isinstance(content, str):
+            self.queue.append(content)
+        else:
+            self.queue.append(json.dumps(content, ensure_ascii=False))
 
 
 @pytest.fixture()
@@ -46,16 +56,38 @@ def model_state() -> Iterator[ModelState]:
         def do_POST(self) -> None:  # noqa: N802
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length).decode("utf-8")
-            state.requests.append(json.loads(raw))
+            try:
+                request_obj = json.loads(raw) if raw else None
+            except json.JSONDecodeError:
+                request_obj = raw
+            state.requests.append(request_obj if isinstance(request_obj, dict) else {})
+            state.last_headers = {
+                key.lower(): value for key, value in self.headers.items()
+            }
             if state.delay:
                 time.sleep(state.delay)
-            if state.queue:
-                content = state.queue.pop(0)
-                payload = json.dumps(
+            content = state.queue.pop(0) if state.queue else state.content
+            if state.raw is not None:
+                body = state.raw
+            elif content is not None:
+                body = json.dumps(
                     {"choices": [{"message": {"content": content}}]}, ensure_ascii=False
-                ).encode("utf-8")
+                )
             else:
-                payload = state.body.encode("utf-8")
+                body = state.body
+            try:
+                response_obj = json.loads(body)
+            except json.JSONDecodeError:
+                response_obj = body
+            state.exchanges.append(
+                {
+                    "path": self.path,
+                    "authorization": self.headers.get("Authorization", ""),
+                    "request": request_obj,
+                    "response": response_obj,
+                }
+            )
+            payload = body.encode("utf-8")
             self.send_response(state.status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
@@ -80,10 +112,17 @@ def model_state() -> Iterator[ModelState]:
 def model_env(
     monkeypatch: pytest.MonkeyPatch, model_state: ModelState, tmp_path: Path
 ) -> ModelState:
-    monkeypatch.setenv("PROPERTY_FEE_MODEL_BASE_URL", model_state.base_url)
-    monkeypatch.setenv("PROPERTY_FEE_MODEL_API_KEY", "synthetic-key")
-    monkeypatch.setenv("PROPERTY_FEE_MODEL_NAME", "synthetic-model")
-    monkeypatch.setenv("PROPERTY_FEE_MODEL_TIMEOUT", "2")
+    env = {
+        "PROPERTY_FEE_MODEL_BASE_URL": model_state.base_url,
+        "PROPERTY_FEE_MODEL_API_KEY": "synthetic-key",
+        "PROPERTY_FEE_MODEL_NAME": "synthetic-model",
+        "PROPERTY_FEE_MODEL_TIMEOUT": "2",
+        "PROPERTY_FEE_DB": str(tmp_path / "sheets.sqlite3"),
+    }
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    for key in ("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY", "LLM_TIMEOUT_SECONDS"):
+        monkeypatch.setenv(key, "")
     monkeypatch.delenv("PROPERTY_FEE_SYNTHETIC_EVIDENCE", raising=False)
     monkeypatch.delenv("PROPERTY_FEE_AGENT_EVIDENCE", raising=False)
     return model_state

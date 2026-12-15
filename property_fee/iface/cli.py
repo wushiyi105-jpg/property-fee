@@ -172,6 +172,9 @@ def revise(
     except ConfirmedVersionError as exc:
         console.print(f"[red]已确认版本不可修改：{exc}[/red]")
         raise typer.Exit(4) from exc
+    except TamperError as exc:
+        console.print(f"[red]存储完整性校验失败：{exc}[/red]")
+        raise typer.Exit(5) from exc
     except EditsRejected as exc:
         console.print(f"[red]补丁未通过门禁：{exc}[/red]")
         raise typer.Exit(4) from exc
@@ -235,7 +238,9 @@ def doctor() -> None:
     sample = Path(__file__).resolve().parents[2] / "examples" / "property-fee-case.json"
     console.print(f"package=property_fee version={__version__} gates={spec.GATE_CHECKS}")
     console.print(f"sample={'ok' if sample.exists() else 'missing'} path={sample}")
-    console.print("model env: PROPERTY_FEE_MODEL_BASE_URL / _API_KEY / _NAME / _TIMEOUT")
+    console.print("model env: LLM_BASE_URL / LLM_API_KEY / LLM_MODEL / LLM_TIMEOUT_SECONDS")
+    console.print("兼容旧名: PROPERTY_FEE_MODEL_BASE_URL / _API_KEY / _NAME / _TIMEOUT")
+    console.print("解析顺序：非空外部环境字段优先，其次 SQLite 保存值；每次调用重新解析")
     if not sample.exists():
         raise typer.Exit(1)
 

@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% block content %}
 <section class="hero"><p class="kicker">BYOK</p><h1>模型设置</h1>
-<p>Key 只保存在本机 SQLite，接口只回显掩码；探活只发一次最小请求。</p></section>
+<p>Key 只保存在本机 SQLite，接口只回显掩码；外部非空环境变量按字段优先，业务调用逐次解析，不写回全局环境。</p></section>
 <section class="card">
   <label>Base URL<input id="base" placeholder="https://api.example.com/v1"></label>
   <label>模型名<input id="model" placeholder="model-name"></label>
   <label>API Key<input id="key" type="password" placeholder="留空则保留原 Key"></label>
-  <div class="actions"><button class="button primary" id="save">保存</button><button class="button ghost" id="probe">探活</button><button class="button ghost" id="clear">清除 Key</button></div>
+  <div class="actions"><button class="button primary" id="save">保存</button><button class="button ghost" id="probe">探活</button><button class="button ghost" id="clear">清除应用 Key</button></div>
+  <p class="meta">清除只删除 SQLite 中的应用 Key，不会删除通过 <code>LLM_API_KEY</code> 或 <code>PROPERTY_FEE_MODEL_API_KEY</code> 显式提供的外部 Key。</p>
   <pre id="out">{{ view }}</pre>
 </section>
 {% endblock %}

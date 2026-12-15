@@ -36,7 +36,10 @@
   <section class="card">
     <h1>物业费构成与疑点说明 · {{ row['facts']['bill']['bill_id'] }}</h1>
     <p class="meta">报告 <code>{{ row['report_id'] }}</code>　版本 v{{ row['version'] }}　
-      状态 {{ row['status'] }}　案例 {{ row['case_id'] }}</p>
+      状态 {{ row['status'] }}　案例 {{ row['case_id'] }}　阶段 {{ row.get('stage', 'base') }}</p>
+    {% if row.get('edit_log') %}
+    <p class="meta">人工编辑 {{ row['edit_log']|length }} 次；原模型稿、计划与逐字段 before/after 已保留在记录中。</p>
+    {% endif %}
     <div class="kpi">
       <div><span>疑点</span><strong>{{ row['facts']['counts']['items'] }}</strong></div>
       <div><span>阻断</span><strong>{{ row['facts']['counts']['blocking'] }}</strong></div>

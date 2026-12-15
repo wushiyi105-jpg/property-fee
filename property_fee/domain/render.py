@@ -17,6 +17,37 @@ def _table(headers: list[str], rows: list[list[str]]) -> list[str]:
     return lines
 
 
+def _provenance(meta: dict[str, Any]) -> list[str]:
+    """Render the trust-chain section shared by base and agent sheets."""
+    if not meta.get("stage") and not meta.get("final_sha256"):
+        return []
+    lines = ["## 0. 版本与来源", ""]
+    lines.append(f"- 阶段：{meta.get('stage', 'unknown')}")
+    lines.append(f"- 是否人工编辑：{'是' if meta.get('edited') else '否'}")
+    for label, key in (
+        ("原模型稿", "original_output_sha256"),
+        ("模型稿", "model_output_sha256"),
+        ("计划", "plan_sha256"),
+        ("成稿", "final_sha256"),
+    ):
+        value = meta.get(key)
+        if value:
+            lines.append(f"- {label}摘要：`{value}`")
+    lines.append("")
+    log = meta.get("edit_log") or []
+    if log:
+        lines.extend(["### 人工编辑记录", ""])
+        for index, item in enumerate(log, start=1):
+            fields = "/".join(item.get("fields", []))
+            lines.append(
+                f"- 第 {index} 次（{item.get('at', '')}）：{fields}；"
+                f"前稿 `{item.get('before_sha256', '')[:16]}` → "
+                f"后稿 `{item.get('after_sha256', '')[:16]}`"
+            )
+        lines.append("")
+    return lines
+
+
 def render_markdown(
     facts: dict[str, Any],
     output: dict[str, Any],
@@ -37,6 +68,7 @@ def render_markdown(
         f"模型请求 {meta['model_requests']} 次"
     )
     lines.append("")
+    lines.extend(_provenance(meta))
 
     lines.append("## 1. 复核结论")
     lines.append("")
