@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "property_fee"
-version = "0.4.1"
+version = "0.4.2"
 description = "物业测算：测算+解释，透明化"
 readme = "README.md"
 requires-python = ">=3.10"

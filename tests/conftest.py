@@ -110,14 +110,13 @@ def model_state() -> Iterator[ModelState]:
 
 @pytest.fixture()
 def model_env(
-    monkeypatch: pytest.MonkeyPatch, model_state: ModelState, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, model_state: ModelState
 ) -> ModelState:
     env = {
         "PROPERTY_FEE_MODEL_BASE_URL": model_state.base_url,
         "PROPERTY_FEE_MODEL_API_KEY": "synthetic-key",
         "PROPERTY_FEE_MODEL_NAME": "synthetic-model",
         "PROPERTY_FEE_MODEL_TIMEOUT": "2",
-        "PROPERTY_FEE_DB": str(tmp_path / "sheets.sqlite3"),
     }
     for key, value in env.items():
         monkeypatch.setenv(key, value)
